@@ -178,7 +178,7 @@ func run(configPath string) int {
 	}
 
 	// Run startup diagnostics
-	diagnostics := startup.NewDiagnostics(cfg, logger)
+	diagnostics := startup.NewDiagnostics(cfg, logger).WithConfigPath(config.ResolvePath(configPath))
 	diagnostics.RunAll(context.Background())
 
 	// Check for critical errors
