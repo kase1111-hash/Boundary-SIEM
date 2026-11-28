@@ -12,7 +12,7 @@
 #   systemctl daemon-reload
 #   systemctl enable --now boundary-siem
 #
-# siem-ingest takes no flags. It reads SIEM_CONFIG_PATH and resolves the
+# siem-ingest reads the file named by SIEM_CONFIG_PATH and resolves the
 # relative paths in the config (rules/, data/rules, certs/) from its working
 # directory, /var/lib/boundary-siem.
 

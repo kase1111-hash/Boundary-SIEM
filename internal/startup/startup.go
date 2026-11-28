@@ -50,9 +50,20 @@ func (s Status) String() string {
 
 // Diagnostics runs all startup diagnostics
 type Diagnostics struct {
-	cfg     *config.Config
-	results []DiagnosticResult
-	logger  *slog.Logger
+	cfg        *config.Config
+	results    []DiagnosticResult
+	logger     *slog.Logger
+	configPath string // the file cfg was loaded from; "" = config.ResolvePath("")
+}
+
+// WithConfigPath sets the configuration file the service loaded (see
+// config.ResolvePath), which the config_file check reports. Without it the
+// check looked for $SIEM_CONFIG_PATH or configs/config.yaml, and warned
+// "Config file not found, using defaults" for a service started with
+// -config.
+func (d *Diagnostics) WithConfigPath(path string) *Diagnostics {
+	d.configPath = path
+	return d
 }
 
 // NewDiagnostics creates a new diagnostics runner
@@ -225,12 +236,12 @@ func (d *Diagnostics) checkConfiguration() {
 	d.logger.Info("validating configuration")
 
 	// Check config file
-	configPath := os.Getenv("SIEM_CONFIG_PATH")
+	configPath := d.configPath
 	if configPath == "" {
-		configPath = "configs/config.yaml"
+		configPath = config.ResolvePath("")
 	}
 
-	if _, err := os.Stat(configPath); os.IsNotExist(err) { // #nosec G703 -- SIEM_CONFIG_PATH is set by the operator launching the process and may legitimately point anywhere; it is only stat'ed to report existence
+	if _, err := os.Stat(configPath); os.IsNotExist(err) { // #nosec G703 -- -config and SIEM_CONFIG_PATH are set by the operator launching the process and may legitimately point anywhere; the path is only stat'ed to report existence
 		d.addResult(DiagnosticResult{
 			Name:    "config_file",
 			Status:  StatusWarning,

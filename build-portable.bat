@@ -298,7 +298,7 @@ REM Main launcher - Start Service with ClickHouse
     echo.
     echo if "%%SIEM_API_KEY%%"=="" echo [WARNING] SIEM_API_KEY is not set: API calls will get 401 until a key is configured
     echo.
-    echo REM Start SIEM service ^(siem-ingest takes no flags; paths are relative to this folder^)
+    echo REM Start SIEM service ^(config from SIEM_CONFIG_PATH; paths are relative to this folder^)
     echo set "SIEM_CONFIG_PATH=%%PORTABLE_DIR%%configs\config.yaml"
     echo "%%PORTABLE_DIR%%bin\siem-ingest.exe"
     echo.

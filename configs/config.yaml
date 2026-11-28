@@ -134,7 +134,9 @@ correlation:
   # window). Recurrences go to the alert manager, which merges them into the
   # open alert or, once the alert was resolved, raises a new one. Each event
   # is reported once. A rule and group sends at most one recurrence per
-  # recurrence_interval; firings in between are batched into the next.
+  # recurrence_interval; firings in between are batched into the next. A
+  # batch whose firings all happened before the alert was resolved joins the
+  # resolved alert instead of raising a new one.
   dedup_window: 15m
   recurrence_interval: 10s
   event_channel_size: 10000    # Event channel buffer size (also the consumer -> engine buffer;

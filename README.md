@@ -4,7 +4,7 @@
 ![Go](https://img.shields.io/badge/Go-1.26+-00ADD8?logo=go)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
-A focused **Security Information and Event Management (SIEM)** platform designed for blockchain infrastructure. Boundary-SIEM provides real-time event ingestion, correlation-based detection, and alerting. Out of the box it loads **138 rules**: 130 built-in detection rules (validators, consensus, transactions, smart contracts, MEV, DeFi, exchanges, infrastructure and cross-system threats), 3 kill-chain rules and 5 community YAML rules.
+A focused **Security Information and Event Management (SIEM)** platform designed for blockchain infrastructure. Boundary-SIEM provides real-time event ingestion, correlation-based detection, and alerting. Out of the box it loads **137 rules**: 129 built-in detection rules (validators, consensus, transactions, smart contracts, MEV, DeFi, exchanges, infrastructure and cross-system threats), 3 kill-chain rules and 5 community YAML rules.
 
 ## Architecture
 
@@ -26,7 +26,7 @@ A focused **Security Information and Event Management (SIEM)** platform designed
 |  Correlation Engine         |  Storage + Search    |
 |  Threshold | Sequence       |  ClickHouse (TTL,    |
 |  Aggregate | Absence | Chain|  partitioned, FTS):  |
-|  130 built-in + 3 chains    |  events, quarantine, |
+|  129 built-in + 3 chains    |  events, quarantine, |
 |  + custom YAML rules        |  alerts              |
 +----------------------------------------------------+
 |            Alerting + Escalation                   |
@@ -54,7 +54,7 @@ HTTP/CEF/EVM -> queue -> consumer -> correlation engine and ClickHouse.
 - **3 built-in kill chains**: Recon-Exploit-Drain, Credential Theft, Validator Compromise
 - **Rule management**: Custom rules and built-in rule toggles made through the API persist under `correlation.rules_dir`
 
-### Detection Rules (138 loaded by default)
+### Detection Rules (137 loaded by default)
 | Category | Rules | Examples |
 |----------|-------|---------|
 | Validator | 10 | Slashing, double/surround votes, missed attestations, sync committee |
@@ -66,7 +66,7 @@ HTTP/CEF/EVM -> queue -> consumer -> correlation engine and ClickHouse.
 | Exchange | 6 | Withdrawal volume, hot wallet balance, wash trading |
 | Infrastructure | 8 | CPU/memory/disk, crashes, certificate expiry |
 | Security, API, network | 18 | RPC abuse, SSH brute force, key export, port scans, API key abuse |
-| Key management, cloud, compliance | 20 | Key import/rotation, IAM policy changes, OFAC-sanctioned addresses, mixers |
+| Key management, cloud, compliance | 19 | Key import/rotation, IAM policy changes, OFAC-sanctioned addresses, mixers |
 | Cross-system ecosystem | 27 | Multi-system auth failures, data exfiltration chains, chain integrity, agent anomalies |
 | Kill chains | 3 | Multi-stage chains built on the rules above |
 | Community YAML | 5 | `rules/*.yaml` (brute-force login, EVM transfers, recon-then-exploit, ...) |
@@ -130,9 +130,12 @@ database (default `siem`) and runs the migrations itself.
 
 ### Run the Server
 
-`siem-ingest` takes no flags. It reads `configs/config.yaml` (or the file named
-by `SIEM_CONFIG_PATH`), then applies environment overrides. The paths in the
-config (`configs/`, `rules/`, `data/rules`) are relative, so run it from the
+`siem-ingest` reads `configs/config.yaml`, or the file named by
+`SIEM_CONFIG_PATH` or by `-config` (which takes precedence and must exist),
+then applies environment overrides. `siem-ingest -version` prints the version
+and `siem-ingest health` checks a running instance on `127.0.0.1` (exit 0 when
+`/health` answers 200), for container health checks. The paths in the config
+(`configs/`, `rules/`, `data/rules`) are relative, so run it from the
 repository root.
 
 ```bash
@@ -147,8 +150,8 @@ The shipped `configs/config.yaml` enables authentication with no keys, so every
 API call returns 401 until a key is set through `SIEM_API_KEY` or
 `auth.api_keys` (a startup warning says so). It also enables storage:
 `siem-ingest` exits at startup if ClickHouse is unreachable. To run without
-ClickHouse, set `storage.enabled: false`; search endpoints are then not
-registered.
+ClickHouse, set `storage.enabled: false`; the search endpoints then answer 503
+(`search_unavailable`).
 
 ### Send Events
 
@@ -317,7 +320,7 @@ use yet.
 | GET | `/v1/fields/{field}/values` | Distinct field values |
 | POST | `/v1/search/explain` | Explain a query plan |
 
-All endpoints except `POST /v1/events` need storage; without it they are not registered.
+All endpoints except `POST /v1/events` need storage; without it they answer 503 (`search_unavailable`).
 
 ### Alerts
 | Method | Endpoint | Description |
@@ -341,7 +344,7 @@ queued; a background writer stores them with backoff once storage answers.
 | GET | `/v1/rules` | List all rules (built-in + custom; filter by type, enabled, category) |
 | GET | `/v1/rules/{id}` | Get rule details |
 | POST | `/v1/rules` | Create custom rule (JSON/YAML) |
-| PUT | `/v1/rules/{id}` | Update custom rule; built-in rules can only toggle `enabled` |
+| PUT | `/v1/rules/{id}` | Update custom rule; built-in rules only take `{"enabled": true}` or `{"enabled": false}` (any other field is 403) |
 | DELETE | `/v1/rules/{id}` | Delete custom rule |
 | POST | `/v1/rules/{id}/test` | Validate a rule and report its status |
 
@@ -461,7 +464,7 @@ boundary-siem/
 |   +-- config/               # Configuration loading, defaults, environment overrides
 |   +-- consumer/             # Queue consumer workers
 |   +-- correlation/          # Correlation engine, rules, baselines, chaining, rules API
-|   +-- detection/rules/      # Built-in detection rules (130)
+|   +-- detection/rules/      # Built-in detection rules (129)
 |   +-- errors/               # Error sanitization for production
 |   +-- ingest/               # HTTP ingestion, CEF parser/normalizer/servers, EVM poller, quarantine
 |   +-- middleware/           # Rate limiting

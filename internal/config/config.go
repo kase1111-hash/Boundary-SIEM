@@ -615,20 +615,31 @@ func Load() (*Config, error) {
 	return LoadFrom("")
 }
 
-// LoadFrom loads configuration like Load, from the file at configPath; ""
-// means $SIEM_CONFIG_PATH, or configs/config.yaml when that is unset. A file
-// named by configPath must exist; the others are optional (the defaults and
-// environment overrides apply without them).
-func LoadFrom(configPath string) (*Config, error) {
-	cfg := DefaultConfig()
+// DefaultConfigPath is the configuration file used when neither -config nor
+// SIEM_CONFIG_PATH names one.
+const DefaultConfigPath = "configs/config.yaml"
 
-	required := configPath != ""
+// ResolvePath returns the configuration file LoadFrom(configPath) reads:
+// configPath, else $SIEM_CONFIG_PATH, else DefaultConfigPath.
+func ResolvePath(configPath string) string {
 	if configPath == "" {
 		configPath = os.Getenv("SIEM_CONFIG_PATH")
 	}
 	if configPath == "" {
-		configPath = "configs/config.yaml"
+		configPath = DefaultConfigPath
 	}
+	return configPath
+}
+
+// LoadFrom loads configuration like Load, from the file at configPath; ""
+// means $SIEM_CONFIG_PATH, or configs/config.yaml when that is unset (see
+// ResolvePath). A file named by configPath must exist; the others are
+// optional (the defaults and environment overrides apply without them).
+func LoadFrom(configPath string) (*Config, error) {
+	cfg := DefaultConfig()
+
+	required := configPath != ""
+	configPath = ResolvePath(configPath)
 
 	// Try to load from file
 	data, err := os.ReadFile(filepath.Clean(configPath)) // #nosec G703 -- the path comes from the operator launching the process (-config or SIEM_CONFIG_PATH) and may legitimately point anywhere (e.g. /etc/boundary-siem); it is not request-derived

@@ -29,6 +29,22 @@ type Config struct {
 	PollInterval time.Duration `yaml:"poll_interval"`
 	BatchSize    int           `yaml:"batch_size"`  // max blocks per poll
 	StartBlock   string        `yaml:"start_block"` // "latest", "earliest", or block number
+	// TenantID is the tenant of the events, as for HTTP and CEF events
+	// (ingest.cef.normalizer.default_tenant_id); "" means DefaultTenantID.
+	// Events used to be stored under the tenant "evm", which search does not
+	// cover: alerts on EVM events pointed to events nobody could open.
+	TenantID string `yaml:"-"`
+}
+
+// DefaultTenantID is the tenant of EVM events when Config.TenantID is empty.
+const DefaultTenantID = "default"
+
+// tenantID is the tenant of the events the poller produces.
+func (c Config) tenantID() string {
+	if c.TenantID == "" {
+		return DefaultTenantID
+	}
+	return c.TenantID
 }
 
 // ChainConfig defines a single EVM chain to poll.
@@ -181,7 +197,8 @@ func (p *Poller) poll(ctx context.Context, chain *chainState) {
 		endBlock = latest
 	}
 
-	for blockNum := chain.lastBlock + 1; blockNum <= endBlock; blockNum++ {
+	fromBlock, queued := chain.lastBlock+1, 0
+	for blockNum := fromBlock; blockNum <= endBlock; blockNum++ {
 		block, err := p.getBlock(ctx, chain, blockNum)
 		if err != nil {
 			if ctx.Err() == nil {
@@ -194,7 +211,9 @@ func (p *Poller) poll(ctx context.Context, chain *chainState) {
 		for _, event := range events {
 			if err := p.queue.Push(event); err != nil {
 				slog.Warn("failed to queue EVM event", "chain", chain.config.Name, "error", err)
+				continue
 			}
+			queued++
 		}
 
 		chain.lastBlock = blockNum
@@ -202,9 +221,9 @@ func (p *Poller) poll(ctx context.Context, chain *chainState) {
 
 	slog.Debug("EVM poll complete",
 		"chain", chain.config.Name,
-		"from_block", chain.lastBlock-uint64(endBlock-chain.lastBlock)+1,
+		"from_block", fromBlock,
 		"to_block", chain.lastBlock,
-		"events", 0,
+		"events", queued,
 	)
 }
 
@@ -358,7 +377,7 @@ func (p *Poller) normalizeBlock(chain *chainState, block *blockResult) []*schema
 		},
 		SchemaVersion: schema.SchemaVersionCurrent,
 		ReceivedAt:    time.Now(),
-		TenantID:      "evm",
+		TenantID:      p.config.tenantID(),
 	}
 	events = append(events, blockEvent)
 
@@ -428,7 +447,7 @@ func (p *Poller) normalizeTx(chain *chainState, tx *transaction, blockTime time.
 		},
 		SchemaVersion: schema.SchemaVersionCurrent,
 		ReceivedAt:    time.Now(),
-		TenantID:      "evm",
+		TenantID:      p.config.tenantID(),
 	}
 }
 

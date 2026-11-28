@@ -11,7 +11,7 @@ This document outlines planned features and future enhancements for the Boundary
 - ✅ ClickHouse storage with migrations, TTL retention, retries and dead-lettering
 - ✅ Search API: field, time-range, boolean and phrase queries, aggregations, EXPLAIN
 - ✅ Correlation engine: threshold, sequence, aggregate and absence rules, baselines, rule chaining
-- ✅ 138 rules loaded by default: 130 built-in detection rules (validator, consensus, transactions, contracts, MEV, DeFi, exchange, infrastructure, security, compliance, key management, cloud, network, API, 27 cross-system ecosystem rules), 3 kill chains, 5 community YAML rules
+- ✅ 137 rules loaded by default: 129 built-in detection rules (validator, consensus, transactions, contracts, MEV, DeFi, exchange, infrastructure, security, compliance, key management, cloud, network, API, 27 cross-system ecosystem rules), 3 kill chains, 5 community YAML rules
 - ✅ MITRE ATT&CK mappings on 35 built-in rules
 - ✅ Alerting: dedup, escalation policies, 7 channel types (log, webhook, Slack, Discord, PagerDuty, email, Telegram), alerts persisted in ClickHouse
 - ✅ Alert and rules APIs; custom rules and toggles persisted on disk

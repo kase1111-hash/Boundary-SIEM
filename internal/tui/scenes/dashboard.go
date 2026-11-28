@@ -66,6 +66,9 @@ func (d *DashboardScene) TickCmd() tea.Cmd {
 type TickMsg struct {
 	Scene string
 	Time  time.Time
+	// Loop is set by the parent model to the refresh loop the tick belongs
+	// to; ticks of a loop the model has replaced are dropped.
+	Loop int
 }
 
 // Update handles messages for the dashboard

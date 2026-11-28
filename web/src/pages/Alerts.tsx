@@ -10,7 +10,12 @@ import {
   assignAlert,
   describeError,
 } from "../services/api";
-import type { AlertStatus, Severity } from "../types/api";
+import type {
+  Alert,
+  AlertStatus,
+  MITREMapping,
+  Severity,
+} from "../types/api";
 import { SeverityBadge } from "../components/SeverityBadge";
 import { StatusBadge } from "../components/StatusBadge";
 import { useToast } from "../components/Toast";
@@ -271,6 +276,40 @@ export const AlertListPage: React.FC = () => {
 
 // --- AlertDetail ---
 
+// formatMitre renders a MITRE ATT&CK mapping. Rules often carry only the
+// technique ID, which rendered as "Credential Access — (T1110)".
+export function formatMitre(m: MITREMapping): string {
+  let technique = m.technique_id || "";
+  if (m.technique_name) {
+    technique = technique
+      ? `${m.technique_name} (${technique})`
+      : m.technique_name;
+  }
+  return [m.tactic_name, technique].filter(Boolean).join(" — ");
+}
+
+// lifecycleFields lists who acknowledged and who resolved an alert, and when.
+// The server records the analyst's name with the API key used ("alice
+// (api-key-1)"), as the API key dialog says, but the page never showed it.
+export function lifecycleFields(
+  alert: Alert,
+): { label: string; value: string }[] {
+  const entry = (label: string, who?: string, at?: string) => ({
+    label,
+    value: [who, at && new Date(at).toLocaleString()]
+      .filter(Boolean)
+      .join(" · "),
+  });
+  const fields = [];
+  if (alert.acked_by || alert.acked_at) {
+    fields.push(entry("Acknowledged", alert.acked_by, alert.acked_at));
+  }
+  if (alert.resolved_by || alert.resolved_at) {
+    fields.push(entry("Resolved", alert.resolved_by, alert.resolved_at));
+  }
+  return fields;
+}
+
 export const AlertDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -422,15 +461,18 @@ export const AlertDetailPage: React.FC = () => {
               {new Date(alert.created_at).toLocaleString()}
             </p>
           </div>
+          {lifecycleFields(alert).map((field) => (
+            <div key={field.label}>
+              <p className="text-gray-500 text-xs">{field.label}</p>
+              <p className="text-gray-300 text-sm">{field.value}</p>
+            </div>
+          ))}
         </div>
 
         {alert.mitre && (
           <div className="mt-3 pt-3 border-t border-gray-700">
             <p className="text-gray-500 text-xs mb-1">MITRE ATT&CK</p>
-            <p className="text-gray-300 text-sm">
-              {alert.mitre.tactic_name} &mdash; {alert.mitre.technique_name} (
-              {alert.mitre.technique_id})
-            </p>
+            <p className="text-gray-300 text-sm">{formatMitre(alert.mitre)}</p>
           </div>
         )}
       </div>

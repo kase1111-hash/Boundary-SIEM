@@ -472,3 +472,32 @@ func TestRuleAPI_BuiltinRuleIsImmutable(t *testing.T) {
 		t.Errorf("PUT unknown rule = %d, want 404", w.Code)
 	}
 }
+
+// E2E round 3: a PUT that toggled enabled and also changed a builtin rule's
+// severity was answered 200 and the severity silently dropped, while the same
+// change without enabled was refused. The whole request is refused now, and
+// the rule is left as it was.
+func TestRuleAPI_BuiltinRuleRefusesEnabledWithOtherChanges(t *testing.T) {
+	engine := NewEngine(DefaultEngineConfig())
+	rule := contractTestRule()
+	mustAddRule(t, engine, rule)
+	h := NewRuleHandler(engine, t.TempDir())
+	before, _ := engine.GetRule("det-001")
+
+	w := serveRules(h, http.MethodPut, "/v1/rules/det-001", `{"enabled": false, "severity": 1}`)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("PUT enabled+severity on builtin = %d %s, want 403", w.Code, w.Body.String())
+	}
+	if !strings.Contains(w.Body.String(), `{\"enabled\": true}`) {
+		t.Errorf("error should say which body is accepted: %s", w.Body.String())
+	}
+	after, _ := engine.GetRule("det-001")
+	if after.Enabled != before.Enabled || after.Severity != before.Severity {
+		t.Errorf("refused PUT changed the rule: enabled %v->%v severity %d->%d",
+			before.Enabled, after.Enabled, before.Severity, after.Severity)
+	}
+
+	if w := serveRules(h, http.MethodPut, "/v1/rules/det-001", `{"enabled": false}`); w.Code != http.StatusOK {
+		t.Errorf("PUT enabled only on builtin = %d %s, want 200", w.Code, w.Body.String())
+	}
+}

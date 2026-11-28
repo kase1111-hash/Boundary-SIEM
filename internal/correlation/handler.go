@@ -430,7 +430,7 @@ func (h *RuleHandler) HandleUpdateRule(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, http.StatusBadRequest, "read_error", "failed to read request body")
 		return
 	}
-	enabled, hasEnabled, onlyEnabled := enabledPatch(body)
+	enabled, _, onlyEnabled := enabledPatch(body)
 
 	h.mu.RLock()
 	oldRule, isCustom := h.customRules[ruleID]
@@ -441,9 +441,12 @@ func (h *RuleHandler) HandleUpdateRule(w http.ResponseWriter, r *http.Request) {
 			h.writeError(w, http.StatusNotFound, "not_found", "rule not found")
 			return
 		}
-		// For builtin rules, only allow toggling 'enabled'
-		if !hasEnabled {
-			h.writeError(w, http.StatusForbidden, "immutable", "builtin rules can only toggle enabled state")
+		// For builtin rules, only allow toggling 'enabled'. A body with any
+		// other field is refused as a whole: {"enabled": true, "severity": 1}
+		// used to be answered 200 with the severity silently ignored.
+		if !onlyEnabled {
+			h.writeError(w, http.StatusForbidden, "immutable",
+				`builtin rules can only toggle enabled state: send {"enabled": true} or {"enabled": false}`)
 			return
 		}
 		updated, ok := h.engine.SetRuleEnabled(ruleID, enabled)

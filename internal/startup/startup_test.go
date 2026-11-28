@@ -691,6 +691,29 @@ func TestCheckConfiguration_ConfigFileExists(t *testing.T) {
 	}
 }
 
+// E2E round 3: siem-ingest -config custom.yaml loaded custom.yaml, but the
+// config_file check looked for configs/config.yaml and warned "Config file
+// not found, using defaults".
+func TestCheckConfiguration_ConfigFlagPath(t *testing.T) {
+	tmpDir := chdirTemp(t) // no configs/config.yaml here
+	t.Setenv("SIEM_CONFIG_PATH", "")
+
+	customPath := filepath.Join(tmpDir, "custom.yaml")
+	mustWriteFile(t, customPath, []byte("server:\n  http_port: 18080\n"), 0644)
+
+	d, _, _ := newTestDiagnostics()
+	d.WithConfigPath(config.ResolvePath(customPath)).checkConfiguration()
+
+	result := findResult(d.results, "config_file")
+	if result == nil {
+		t.Fatal("missing result for 'config_file'")
+	}
+	if result.Status != StatusOK || result.Details["path"] != customPath {
+		t.Errorf("config_file = %v %q (path %q), want OK for the -config file %q",
+			result.Status, result.Message, result.Details["path"], customPath)
+	}
+}
+
 func TestCheckConfiguration_CustomEnvPath(t *testing.T) {
 	tmpDir := chdirTemp(t)
 

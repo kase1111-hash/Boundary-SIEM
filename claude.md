@@ -4,7 +4,7 @@ Blockchain-native Security Information and Event Management (SIEM) platform desi
 
 ## Tech Stack
 
-- **Language**: Go 1.26 (`go.mod`: `go 1.26.0`, toolchain `go1.26.8`)
+- **Language**: Go 1.26 (`go.mod`: `go 1.26.0`, toolchain `go1.26.11`)
 - **Database**: ClickHouse (events, quarantine, alerts; tested with 23.8)
 - **Queue**: In-process ring buffer (100K events, backpressure)
 - **TUI Framework**: Charmbracelet (Bubbletea + Lipgloss)
@@ -27,7 +27,7 @@ Blockchain-native Security Information and Event Management (SIEM) platform desi
 │  ├─ EVM JSON-RPC poller                              │
 │  ├─ Schema validation, rejects -> events_quarantine  │
 │  ├─ Ring buffer -> consumer -> correlation + storage │
-│  ├─ Correlation engine (138 rules loaded)            │
+│  ├─ Correlation engine (137 rules loaded)            │
 │  └─ Alerting (log/webhook/slack/discord/pagerduty/   │
 │     email/telegram) + escalation                     │
 ├─────────────────────────────────────────────────────┤
@@ -42,9 +42,9 @@ Blockchain-native Security Information and Event Management (SIEM) platform desi
 - `cmd/boundary-siem/` - Terminal UI client (`-server`, `-api-key` or `SIEM_API_KEY`)
 - `cmd/siem-rules/` - YAML rule validator (`validate`, `list`)
 
-Rules loaded at startup: 130 built-in detection rules (`internal/detection/rules`)
+Rules loaded at startup: 129 built-in detection rules (`internal/detection/rules`)
 + 3 kill chains (`correlation.BuiltinChains`) + 5 community YAML rules
-(`rules/*.yaml`, seeded into `correlation.rules_dir`) = 138.
+(`rules/*.yaml`, seeded into `correlation.rules_dir`) = 137.
 
 ## Directory Structure
 
@@ -63,7 +63,7 @@ boundary-siem/
 │   ├── storage/              # ClickHouse client, batch writer, migrations, retention
 │   ├── search/               # Query parser/executor, search API
 │   ├── correlation/          # Correlation engine, baselines, chaining, rules API
-│   ├── detection/rules/      # 130 built-in detection rules
+│   ├── detection/rules/      # 129 built-in detection rules
 │   ├── alerting/             # Alert manager, channels, escalation, ClickHouse persistence
 │   ├── ws/                   # WebSocket hub
 │   ├── middleware/           # Rate limiting
@@ -127,7 +127,7 @@ make ci             # All checks: lint, security, test
 
 ### Correlation and Detection (`internal/correlation/`, `internal/detection/rules/`)
 - Threshold, sequence, aggregate and absence rules; kill chains; baselines
-- 130 built-in rules (35 with MITRE ATT&CK mappings)
+- 129 built-in rules (35 with MITRE ATT&CK mappings)
 - Rules API (`/v1/rules`) writes custom rules and overrides to `correlation.rules_dir`
 
 ### Alerting (`internal/alerting/`)

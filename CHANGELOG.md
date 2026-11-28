@@ -11,7 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `siem-ingest` now runs the whole pipeline in one process (`internal/app`):
   HTTP/CEF/EVM ingestion -> queue -> consumer -> correlation engine and
   ClickHouse, alerting with escalation, the rules API and the WebSocket stream
-- 138 rules loaded at startup: 130 built-in detection rules, 3 kill chains and
+- 137 rules loaded at startup: 129 built-in detection rules, 3 kill chains and
   the 5 community rules in `rules/` (seeded into `correlation.rules_dir`)
 - `GET /ready` readiness endpoint (503 while shutting down, backlogged, or
   when an enabled component such as storage is down); `/health` reports
@@ -40,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `make build` also builds `siem-rules`; `make build-rules`
 
 ### Changed
-- Go 1.26 is required (`go.mod`: `go 1.26.0`, toolchain `go1.26.8`)
+- Go 1.26 is required (`go.mod`: `go 1.26.0`, toolchain `go1.26.11`)
 - The shipped `configs/config.yaml` enables API-key auth with no keys: set
   `SIEM_API_KEY` or `auth.api_keys`, or every API call returns 401
 - Environment overrides apply even when the config file is missing
@@ -60,6 +60,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Documentation: rule counts, curl examples (`X-API-Key`, required event
   fields), `GET /v1/search?q=`, and features that `siem-ingest` does not run
   (Kafka, Redis, GraphQL, S3, OAuth/SAML) are no longer described as running
+- Alerts: the correlation engine batches a burst's later firings for up to
+  `recurrence_interval`; when the burst's alert was resolved in the meantime,
+  the batch raised (and notified) a second alert for events from before the
+  resolution. It now joins the resolved alert; firings after the resolution
+  still raise a new alert
+- Rules API: `PUT /v1/rules/{id}` on a built-in rule with any field besides
+  `enabled` is 403 (`{"enabled": true, "severity": 1}` was 200 and the
+  severity was silently dropped)
+- TUI: Tab fetches the tab it switches to (the System tab said "Loading
+  system information..." for 10 seconds), and switching tabs no longer leaves
+  the previous tab's refresh loop polling the server
+- Dashboard: the alert detail page shows who acknowledged and resolved an
+  alert, and a MITRE mapping without a technique name no longer renders as
+  `Credential Access — (T1110)`
+- Startup diagnostics report the file given with `-config` (they warned
+  "Config file not found, using defaults")
+- EVM: events are stored under `ingest.cef.normalizer.default_tenant_id`, like
+  HTTP and CEF events. They used the tenant `evm`, which search does not
+  cover: the chain's events never appeared in search, the dashboard or the
+  TUI, and alerts on them linked to events `GET /v1/events/{id}` answered 404
+  for. Events stored by earlier builds keep the tenant `evm`; `tenant_id` is
+  part of the sorting key, so move them with (the filter must stay in the
+  subquery: a `REPLACE` alias would shadow the column in an outer `WHERE`):
+
+  ```sql
+  INSERT INTO siem.events SELECT * REPLACE ('default' AS tenant_id)
+    FROM (SELECT * FROM siem.events WHERE tenant_id = 'evm');
+  ALTER TABLE siem.events DELETE WHERE tenant_id = 'evm';
+  ALTER TABLE siem.events_critical DELETE WHERE tenant_id = 'evm';
+  ```
+- Documentation: 137 rules are loaded (129 built-in detection rules; key-001
+  was removed as a duplicate of sec-005), `siem-ingest` accepts `-config`,
+  `-version` and `health`, and the search endpoints answer 503 without
+  storage
+
+### Security
+- Go toolchain go1.26.11 (net/http, crypto/tls, crypto/x509, net/textproto,
+  html/template and os fixes up to GO-2026-6859)
+- `github.com/gorilla/websocket` at the fix commit for GO-2026-6278 (client
+  mask keys from `crypto/rand`); upstream has no tagged release with the fix
+- `github.com/klauspost/compress` v1.20.4 (GO-2026-6865),
+  `github.com/andybalholm/brotli` v1.2.8 (GO-2026-6888),
+  `go.opentelemetry.io/otel` v1.47.0 (GO-2026-6974, GO-2026-6975),
+  `golang.org/x/crypto` v0.59.0 (GO-2026-5932)
+- Dashboard: `vite` 8.3.8 (GHSA-9jrq-w75r-8gcw, GHSA-rq7h-c2jc-7f22,
+  GHSA-vfpm-58rq-9qcg and the bundled launch-editor advisories) and
+  `postcss-selector-parser` 6.1.6 (GHSA-rj75-hqrm-r3gf)
 
 ### Planned
 - ML/UEBA anomaly detection
