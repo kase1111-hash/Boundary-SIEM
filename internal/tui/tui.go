@@ -43,6 +43,11 @@ type Model struct {
 	// scene uses those keys to move its selection).
 	scroll map[Scene]int
 
+	// loop numbers the active scene's refresh loop: its TickCmd, rescheduled
+	// on every tick. Each scene switch starts a new loop and the ticks of
+	// earlier loops are dropped, so one loop polls the server.
+	loop int
+
 	// Whether we're quitting
 	quitting bool
 }
@@ -67,8 +72,57 @@ func (m *Model) Init() tea.Cmd {
 	// This prevents multiple tickers from running at startup
 	return tea.Batch(
 		m.dashboard.Init(),
-		m.getActiveSceneTickCmd(),
+		m.sceneTick(),
 	)
+}
+
+// sceneNames are the TickMsg.Scene values of the scenes' TickCmds.
+var sceneNames = map[Scene]string{
+	SceneDashboard: "dashboard",
+	SceneEvents:    "events",
+	SceneSystem:    "system",
+}
+
+// sceneTick returns the active scene's next tick, tagged with the current
+// refresh loop.
+func (m *Model) sceneTick() tea.Cmd {
+	cmd := m.getActiveSceneTickCmd()
+	if cmd == nil {
+		return nil
+	}
+	loop := m.loop
+	return func() tea.Msg {
+		msg := cmd()
+		if tick, ok := msg.(scenes.TickMsg); ok {
+			tick.Loop = loop
+			return tick
+		}
+		return msg
+	}
+}
+
+// switchScene makes s the active scene: its data is fetched at once and its
+// refresh loop replaces the previous scene's. The number keys and Tab both
+// switch here. (Tab used to start only the new scene's tick, so the System
+// tab said "Loading system information..." for its first 10 seconds, and
+// every switch left the previous loop running: n switches, n+1 loops polling
+// the server.)
+func (m *Model) switchScene(s Scene) tea.Cmd {
+	if s == m.scene {
+		return nil
+	}
+	m.scene = s
+	m.loop++
+	var fetch tea.Cmd
+	switch s {
+	case SceneDashboard:
+		fetch = m.dashboard.Init()
+	case SceneEvents:
+		fetch = m.events.Init()
+	case SceneSystem:
+		fetch = m.system.Init()
+	}
+	return tea.Batch(fetch, m.sceneTick())
 }
 
 // getActiveSceneTickCmd returns the tick command for the active scene only
@@ -99,35 +153,15 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 		// Tab switching - number keys
 		case "1":
-			if m.scene != SceneDashboard {
-				m.scene = SceneDashboard
-				// Re-init dashboard and start its ticker
-				cmds = append(cmds, m.dashboard.Init(), m.dashboard.TickCmd())
-			}
-			return m, tea.Batch(cmds...)
-
+			return m, m.switchScene(SceneDashboard)
 		case "2":
-			if m.scene != SceneEvents {
-				m.scene = SceneEvents
-				// Re-init events and start its ticker
-				cmds = append(cmds, m.events.Init(), m.events.TickCmd())
-			}
-			return m, tea.Batch(cmds...)
-
+			return m, m.switchScene(SceneEvents)
 		case "3":
-			if m.scene != SceneSystem {
-				m.scene = SceneSystem
-				// Re-init system and start its ticker
-				cmds = append(cmds, m.system.Init(), m.system.TickCmd())
-			}
-			return m, tea.Batch(cmds...)
+			return m, m.switchScene(SceneSystem)
 
 		// Tab key cycles through scenes
 		case "tab":
-			m.scene = (m.scene + 1) % 3 // 3 scenes
-			// Start the new scene's ticker
-			cmds = append(cmds, m.getActiveSceneTickCmd())
-			return m, tea.Batch(cmds...)
+			return m, m.switchScene((m.scene + 1) % 3) // 3 scenes
 
 		// Scroll scenes that do not use the arrow keys themselves.
 		case "up", "k", "down", "j", "pgup", "pgdown", "home":
@@ -166,32 +200,28 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case scenes.TickMsg:
+		// A tick of a replaced refresh loop (one started before the last
+		// scene switch) ends that loop: it is neither forwarded nor
+		// rescheduled. It used to be rescheduled as the active scene's tick.
+		if msg.Loop != m.loop || msg.Scene != sceneNames[m.scene] {
+			return m, nil
+		}
 		// Only forward tick to the active scene
 		// This prevents inactive scenes from doing work
 		var cmd tea.Cmd
 		switch m.scene {
 		case SceneDashboard:
 			m.dashboard, cmd = m.dashboard.Update(msg)
-			if cmd != nil {
-				cmds = append(cmds, cmd)
-			}
-			// Schedule next tick for dashboard only
-			cmds = append(cmds, m.dashboard.TickCmd())
 		case SceneEvents:
 			m.events, cmd = m.events.Update(msg)
-			if cmd != nil {
-				cmds = append(cmds, cmd)
-			}
-			// Schedule next tick for events only
-			cmds = append(cmds, m.events.TickCmd())
 		case SceneSystem:
 			m.system, cmd = m.system.Update(msg)
-			if cmd != nil {
-				cmds = append(cmds, cmd)
-			}
-			// Schedule next tick for system only
-			cmds = append(cmds, m.system.TickCmd())
 		}
+		if cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+		// Schedule the active scene's next tick, in the same loop
+		cmds = append(cmds, m.sceneTick())
 		return m, tea.Batch(cmds...)
 	}
 
