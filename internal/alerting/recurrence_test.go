@@ -49,6 +49,63 @@ func TestRecurrenceAfterResolveRaisesNewAlert(t *testing.T) {
 	}
 }
 
+// E2E round 3: the correlation engine batches the firings of a burst for up
+// to its recurrence interval. When an analyst resolved the burst's alert in
+// the meantime, the late recurrence raised (and notified) a second alert for
+// events from before the resolution. It now joins the resolved alert; a
+// recurrence that fired after the resolution still raises a new alert.
+func TestRecurrenceFiredBeforeResolveJoinsResolvedAlert(t *testing.T) {
+	mgr := NewManager(ManagerConfig{DeduplicationWindow: time.Hour, RetentionPeriod: time.Hour, MaxAlerts: 100}, nil)
+	ch := newMockChannel("test")
+	mgr.AddChannel(ch)
+	var pushed []*Alert
+	mgr.OnRecurrence(func(a *Alert) { pushed = append(pushed, a) })
+	ctx := context.Background()
+
+	first := makeCorrelationAlert("community-brute-force-login", "[actor.ip=203.0.113.7]", "Brute force", 6)
+	if err := mgr.HandleCorrelationAlert(ctx, first); err != nil {
+		t.Fatal(err)
+	}
+	tailFired := time.Now() // the engine collects the burst's tail, then waits
+	if err := mgr.ResolveAlert(ctx, first.ID, "analyst"); err != nil {
+		t.Fatal(err)
+	}
+
+	tail := makeCorrelationAlert("community-brute-force-login", "[actor.ip=203.0.113.7]", "Brute force", 6)
+	tail.Recurrence = true
+	tail.Timestamp = tailFired
+	if err := mgr.HandleCorrelationAlert(ctx, tail); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := mgr.GetAlert(ctx, tail.ID); err == nil {
+		t.Fatal("a recurrence fired before the resolve raised a second alert")
+	}
+	got, _ := mgr.GetAlert(ctx, first.ID)
+	if got.Status != StatusResolved || got.EventCount != 2 || got.ResolvedBy != "analyst" {
+		t.Errorf("resolved alert = status %s, %d events, resolved by %q; want resolved, 2 events, by analyst",
+			got.Status, got.EventCount, got.ResolvedBy)
+	}
+	if len(pushed) != 1 || pushed[0].ID != first.ID || pushed[0].EventCount != 2 {
+		t.Errorf("recurrence listeners got %d updates, want 1 of the resolved alert with 2 events", len(pushed))
+	}
+
+	// The attack resumes after the resolve: a new alert, notified.
+	time.Sleep(time.Millisecond)
+	resumed := makeCorrelationAlert("community-brute-force-login", "[actor.ip=203.0.113.7]", "Brute force", 6)
+	resumed.Recurrence = true
+	resumed.Timestamp = time.Now()
+	if err := mgr.HandleCorrelationAlert(ctx, resumed); err != nil {
+		t.Fatal(err)
+	}
+	if a, err := mgr.GetAlert(ctx, resumed.ID); err != nil || a.Status != StatusNew {
+		t.Fatalf("recurrence fired after the resolve = %+v, %v; want a new alert", a, err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	if n := len(ch.getSentAlerts()); n != 2 {
+		t.Errorf("notifications = %d, want 2 (the first alert and the resumed attack, not the burst's tail)", n)
+	}
+}
+
 func TestRecurrenceOfOpenAlertIsMerged(t *testing.T) {
 	mgr := NewManager(ManagerConfig{DeduplicationWindow: time.Hour, RetentionPeriod: time.Hour, MaxAlerts: 100}, nil)
 	ch := newMockChannel("test")

@@ -119,3 +119,36 @@ func TestRecurrenceWithShippedDedupWindow(t *testing.T) {
 		t.Errorf("sec-001 metadata = %v, want occurrences 2", rpc[0].Metadata)
 	}
 }
+
+// E2E round 3: a burst of 25 failed logins raised the brute-force alert at its
+// 20th event; the engine batched the other 5 firings as a recurrence. The
+// analyst resolved the alert at once, and a recurrence interval later the
+// batch raised a second "new" alert (and notification) for the burst that had
+// just been resolved.
+func TestResolvedBurstTailJoinsItsAlert(t *testing.T) {
+	cfg := testConfig(t)
+	cfg.Correlation.RecurrenceInterval = 2 * time.Second // 10s by default
+	a := startApp(t, cfg, newMemStore())
+
+	const rule, ip = "community-brute-force-login", "203.0.113.78"
+	if code, body := apiRequest(t, a, http.MethodPost, "/v1/events", failedLogins(25, ip)); code != http.StatusOK {
+		t.Fatalf("POST /v1/events = %d %s", code, body)
+	}
+	first := waitForAlert(t, a, rule)
+	time.Sleep(500 * time.Millisecond) // the tail's 5 firings are collected, not yet sent
+	if code, body := apiRequest(t, a, http.MethodPost, "/v1/alerts/"+first.ID+"/resolve", map[string]string{"user": "analyst"}); code != http.StatusOK {
+		t.Fatalf("resolve = %d %s", code, body)
+	}
+
+	waitFor(t, "the burst's tail to be handled", func() bool {
+		alerts := listAlerts(t, a, rule)
+		return len(alerts) > 1 || (len(alerts) == 1 && alerts[0].EventCount == 25)
+	})
+	alerts := listAlerts(t, a, rule)
+	if len(alerts) != 1 {
+		t.Fatalf("%s alerts = %+v, want only the resolved one (the burst's tail raised another)", rule, alerts)
+	}
+	if got := alerts[0]; got.ID != first.ID || got.Status != "resolved" || got.EventCount != 25 {
+		t.Errorf("alert = %+v, want %s resolved with all 25 events", got, first.ID)
+	}
+}

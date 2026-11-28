@@ -248,7 +248,13 @@ func (m *Manager) OnRecurrence(fn func(alert *Alert)) {
 // The correlation engine sends the firings of a rule and group within its
 // own dedup window as recurrences (correlation.Alert.Recurrence) instead of
 // dropping them, each listing only events no earlier alert reported; they
-// are handled here like any other alert.
+// are handled here like any other alert. It batches them for up to its
+// RecurrenceInterval, so a recurrence can arrive after an alert was
+// resolved although every firing it reports happened before: it is stamped
+// with its latest firing. Such a recurrence belongs to the resolved
+// incident and is merged into the resolved alert, which stays resolved and
+// is not notified again. (It used to raise, and notify, a new alert for the
+// tail of the burst the analyst had just resolved.)
 func (m *Manager) HandleCorrelationAlert(ctx context.Context, corrAlert *correlation.Alert) error {
 	dedupKey := dedupKeyOf(corrAlert.RuleID, corrAlert.GroupKey)
 	now := time.Now()
@@ -256,13 +262,17 @@ func (m *Manager) HandleCorrelationAlert(ctx context.Context, corrAlert *correla
 
 	m.mu.Lock()
 	if entry, ok := m.dedup[dedupKey]; ok && now.Sub(entry.last) < m.config.DeduplicationWindow {
-		if open, ok := m.alerts[entry.alertID]; ok && open.Status != StatusResolved {
-			m.dedup[dedupKey] = dedupEntry{alertID: open.ID, last: now}
-			mergeRecurrence(open, corrAlert, nextUpdateTime(open.UpdatedAt))
-			snapshot := open.clone()
+		if prev, ok := m.alerts[entry.alertID]; ok && (prev.Status != StatusResolved || predatesResolution(corrAlert, prev)) {
+			m.dedup[dedupKey] = dedupEntry{alertID: prev.ID, last: now}
+			mergeRecurrence(prev, corrAlert, nextUpdateTime(prev.UpdatedAt))
+			snapshot := prev.clone()
 			m.mu.Unlock()
 
-			slog.Info("alert recurred; merged into the open alert",
+			msg := "alert recurred; merged into the open alert"
+			if snapshot.Status == StatusResolved {
+				msg = "alert recurred before it was resolved; merged into the resolved alert"
+			}
+			slog.Info(msg,
 				"rule_id", corrAlert.RuleID, "group_key", corrAlert.GroupKey,
 				"alert_id", snapshot.ID, "status", snapshot.Status,
 				"occurrences", snapshot.Metadata[metaOccurrences], "event_count", snapshot.EventCount)
@@ -339,6 +349,17 @@ const (
 	metaOccurrences    = "occurrences"
 	metaLastOccurrence = "last_occurrence"
 )
+
+// predatesResolution reports whether recurrence, a recurrence of the
+// resolved alert's rule and group, reports only firings from before the
+// alert was resolved (see HandleCorrelationAlert). ResolvedAt is stored at
+// microsecond precision, so the firing time is compared at that precision.
+func predatesResolution(recurrence *correlation.Alert, resolved *Alert) bool {
+	if !recurrence.Recurrence || resolved.ResolvedAt == nil || recurrence.Timestamp.IsZero() {
+		return false
+	}
+	return !recurrence.Timestamp.UTC().Truncate(time.Microsecond).After(*resolved.ResolvedAt)
+}
 
 // dedupKeyOf is the deduplication key of a rule and group.
 func dedupKeyOf(ruleID, groupKey string) string {

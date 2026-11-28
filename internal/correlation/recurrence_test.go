@@ -117,6 +117,39 @@ func TestEngine_RecurrencesAreBatchedPerInterval(t *testing.T) {
 	}
 }
 
+// E2E round 3: a recurrence batched for RecurrenceInterval was stamped with
+// the time it was sent, so the alert manager took the tail of a burst that an
+// analyst resolved in the meantime for a resumed attack and raised a second
+// alert for it. A recurrence carries the time of its latest firing.
+func TestEngine_BatchedRecurrenceIsStampedWithItsLatestFiring(t *testing.T) {
+	cfg := DefaultEngineConfig()
+	cfg.DedupWindow = time.Hour
+	cfg.RecurrenceInterval = time.Hour
+	e := NewEngine(cfg)
+	rule := validThresholdRule()
+	rule.Threshold.Count = 3
+	mustAddRule(t, e, &rule)
+
+	for i := 0; i < 5; i++ {
+		e.processEvent(context.Background(), testEvent("auth.failure"))
+	}
+	lastFiring := time.Now()
+	if alerts := drainAlerts(e); len(alerts) != 1 || alerts[0].Recurrence {
+		t.Fatalf("alerts = %+v, want one new alert", alerts)
+	}
+
+	time.Sleep(20 * time.Millisecond) // the recurrence waits; it is sent later
+	e.flushRecurrences(time.Now().Add(2 * time.Hour))
+	recs := drainAlerts(e)
+	if len(recs) != 1 || !recs[0].Recurrence || len(recs[0].Events) != 2 {
+		t.Fatalf("flush = %+v, want one recurrence of the 2 later events", recs)
+	}
+	if ts := recs[0].Timestamp; ts.After(lastFiring) || ts.IsZero() {
+		t.Errorf("recurrence timestamp = %v, want its latest firing (at or before %v), not the time it was sent",
+			ts, lastFiring)
+	}
+}
+
 // E2E round 2: a new alert raised after the dedup window listed the events
 // an earlier alert had already reported (event_count 2 for one new event).
 func TestEngine_NewAlertListsOnlyUnreportedEvents(t *testing.T) {

@@ -16,6 +16,11 @@ import (
 )
 
 // Alert represents a correlation alert.
+//
+// Timestamp is when the rule fired. A recurrence is stamped with the latest
+// firing it collects, not with the time it is sent (up to
+// EngineConfig.RecurrenceInterval later), so the alert manager can tell
+// firings that predate an alert's resolution from a resumed attack.
 type Alert struct {
 	ID          uuid.UUID      `json:"id"`
 	RuleID      string         `json:"rule_id"`
@@ -146,6 +151,7 @@ type pendingRecurrence struct {
 	events  []EventRef
 	depth   int           // deepest chain depth among the events
 	trigger *schema.Event // the event of the latest firing
+	last    time.Time     // when the latest firing happened (the recurrence's Timestamp)
 }
 
 // Window tracks events in a sliding time window.
@@ -748,6 +754,7 @@ func (e *Engine) report(state *RuleState, rule *Rule, groupKey string, refs []Ev
 	p.events = append(p.events, refs...)
 	p.depth = max(p.depth, depth)
 	p.trigger = trigger
+	p.last = now
 	if now.Sub(state.lastSent[groupKey]) >= e.config.RecurrenceInterval {
 		e.sendRecurrence(state, rule, groupKey, now)
 	}
@@ -766,6 +773,9 @@ func (e *Engine) sendRecurrence(state *RuleState, rule *Rule, groupKey string, n
 	alert := e.newAlert(rule, groupKey, p.events, p.depth)
 	alert.Recurrence = true
 	alert.trigger = p.trigger
+	if !p.last.IsZero() {
+		alert.Timestamp = p.last
+	}
 	e.sendAlert(alert)
 }
 
