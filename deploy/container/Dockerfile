@@ -4,8 +4,8 @@
 # Build: docker build -t boundary-siem:latest -f deploy/container/Dockerfile .
 # Run:   docker compose -f deploy/container/docker-compose.yml up -d
 #
-# siem-ingest takes no flags. It reads configs/config.yaml relative to the
-# working directory (/app), or the file named by SIEM_CONFIG_PATH, and then
+# siem-ingest reads configs/config.yaml relative to the working directory
+# (/app), or the file named by SIEM_CONFIG_PATH or -config, and then
 # applies environment overrides (SIEM_API_KEY, CLICKHOUSE_HOST, ...).
 
 # =============================================================================

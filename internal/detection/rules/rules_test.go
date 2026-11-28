@@ -22,8 +22,8 @@ import (
 const shippedRulesDir = "../../../rules"
 
 // Exact counts of shipped rules. They are asserted so that a rule silently
-// disappearing (or failing validation) is caught. The README advertises
-// "143 built-in rules"; the real number is what these constants say.
+// disappearing (or failing validation) is caught, and the README and
+// claude.md must state them (TestDocsStateTheShippedRuleCounts).
 const (
 	wantDetectionRules = 129 // GetAllRules(); key-001 (a copy of sec-005) was removed
 	wantKillChains     = 3   // correlation.BuiltinChains()
@@ -109,8 +109,35 @@ func TestShippedRulesValidateAndAreCounted(t *testing.T) {
 	if yamlCount != wantYAMLRules {
 		t.Errorf("YAML rules = %d, want %d", yamlCount, wantYAMLRules)
 	}
-	t.Logf("shipped rules: %d detection + %d kill chains + %d YAML = %d (README claims 143)",
+	t.Logf("shipped rules: %d detection + %d kill chains + %d YAML = %d",
 		len(detection), len(chains), yamlCount, len(detection)+len(chains)+yamlCount)
+}
+
+// E2E round 3: key-001 was removed in round 1 and the test above counts 129
+// detection rules, but the README, claude.md and CHANGELOG still promised 130
+// (138 in all), and the server logged 137.
+func TestDocsStateTheShippedRuleCounts(t *testing.T) {
+	total := wantDetectionRules + wantKillChains + wantYAMLRules
+	for file, phrases := range map[string][]string{
+		"README.md": {
+			fmt.Sprintf("loads **%d rules**: %d built-in detection rules", total, wantDetectionRules),
+			fmt.Sprintf("### Detection Rules (%d loaded by default)", total),
+		},
+		"claude.md": {
+			fmt.Sprintf("Rules loaded at startup: %d built-in detection rules", wantDetectionRules),
+			fmt.Sprintf("Correlation engine (%d rules loaded)", total),
+		},
+	} {
+		data, err := os.ReadFile(filepath.Join("..", "..", "..", file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, phrase := range phrases {
+			if !strings.Contains(string(data), phrase) {
+				t.Errorf("%s does not say %q", file, phrase)
+			}
+		}
+	}
 }
 
 // E2E round 1: sec-005 and key-001 were the same rule (name, conditions,

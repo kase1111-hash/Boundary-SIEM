@@ -60,3 +60,7 @@ yarn-error.log*
 
 # Frontend build output
 web/dist/
+
+# Runtime state written when siem-ingest runs from the repository root
+# (data/rules: seeded and custom rules, rule overrides)
+/data/

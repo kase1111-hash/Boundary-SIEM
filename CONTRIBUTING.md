@@ -120,7 +120,7 @@ boundary-siem/
 │   ├── api/              # Auth, dashboard, reports (not used by siem-ingest yet)
 │   ├── blockchain/       # Blockchain-specific modules (not used by siem-ingest yet)
 │   ├── correlation/      # Event correlation engine, rules API
-│   ├── detection/        # Detection rules (130 built-in)
+│   ├── detection/        # Detection rules (129 built-in)
 │   ├── ingest/           # Event ingestion (CEF, EVM, HTTP), quarantine
 │   ├── schema/           # Canonical event schema
 │   ├── search/           # ClickHouse query executor
