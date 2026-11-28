@@ -430,6 +430,7 @@ func (a *App) initTransports() error {
 			PollInterval: cfg.Ingest.EVM.PollInterval,
 			BatchSize:    cfg.Ingest.EVM.BatchSize,
 			StartBlock:   cfg.Ingest.EVM.StartBlock,
+			TenantID:     cfg.Ingest.CEF.Normalizer.DefaultTenantID,
 		}
 		for _, chain := range cfg.Ingest.EVM.Chains {
 			evmCfg.Chains = append(evmCfg.Chains, evm.ChainConfig{
